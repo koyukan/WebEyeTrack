@@ -43,7 +43,6 @@ This fork adds substantial improvements to the original WebEyeTrack implementati
 
 **Memory Management:**
 - ✅ IDisposable interface for resource cleanup
-- ✅ MemoryMonitor utility for leak detection
 - ✅ Automatic tensor disposal in all components
 - ✅ Memory cleanup error boundaries for React
 - ✅ Fixed optimizer memory leaks
