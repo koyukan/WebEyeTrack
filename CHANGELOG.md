@@ -4,6 +4,31 @@ All notable changes to this enhanced fork of WebEyeTrack are documented in this 
 
 This fork is maintained by Huseyin Koyukan and is based on the original [WebEyeTrack](https://github.com/RedForestAI/WebEyeTrack) by Eduardo Davalos et al.
 
+## [2.0.0] - 2026-12-17
+
+### Changed (breaking)
+
+- The package has no runtime dependencies. `@tensorflow/tfjs`, `@mediapipe/tasks-vision` and `ml-matrix` are now build-time dependencies of the worker, so installing the package no longer installs TensorFlow.js or the `node-fetch` it depends on. `webeyetrack.worker.js` is byte-identical to 1.0.4.
+- The package exports only the main-thread API: `WebEyeTrackProxy`, `WebcamClient`, `GazeResult`, `IDisposable`, `DisposableResource`, `MemoryReport` and `WorkerConfig`. Bundling `WebcamClient` and `WebEyeTrackProxy` drops from about 1.5 MB to 6 KB minified, because TensorFlow.js no longer comes along.
+- `WebEyeTrack`, `BlazeGaze` and `FaceLandmarkerClient` are no longer exported. They run inside the worker; use `WebEyeTrackProxy`.
+- `MemoryMonitor` was removed. It measured TensorFlow.js memory on the main thread, where nothing runs, and nothing used it. The `MemoryReport` type is still exported.
+- The `GazeResult` landmark, matrix and blendshape fields use local types with the same shape as MediaPipe's, so the typings no longer import `@mediapipe/tasks-vision`.
+- The UMD bundle contains the main-thread API only.
+- The package no longer ships the per-file declarations in `dist/types/`; `dist/index.d.ts` has all public types.
+
+### Fixed
+
+- `dist/index.cjs` is now a self-contained CommonJS bundle. It used to require `./WebEyeTrack` and other files that were never published, so `require('@koyukan/webeyetrack')` failed.
+
+### Build
+
+- `validate-build.sh` fails if the bundles or typings import any package, if `package.json` declares any runtime dependency, or if the package would ship `dist/types/` or miss the worker license notice. It now runs before publishing (`npm run validate` in `prepublishOnly`).
+
+### Examples and docs
+
+- The examples' `MemoryCleanupErrorBoundary` no longer imports TensorFlow.js; its `tf.disposeVariables()` call ran on the main thread, where there is nothing to dispose. The demo app declares `@mediapipe/tasks-vision`, which it uses to draw the face mesh.
+- The package README no longer imports `MemoryCleanupErrorBoundary` from the package, and no longer claims webpack bundles the worker inline: the worker is always served as a separate file. The implementation guide matches the 2.0.0 API.
+
 ## [1.0.4] - 2026-07-07
 
 ### Fixed

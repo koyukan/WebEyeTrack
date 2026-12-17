@@ -4,18 +4,19 @@ import commonjs from '@rollup/plugin-commonjs';
 import terser from '@rollup/plugin-terser';
 import dts from 'rollup-plugin-dts';
 
+// Only the worker bundles these. Kept external here so an accidental import
+// in the package root stays visible, and validate-build.sh fails on it.
 const external = [
   '@mediapipe/tasks-vision',
   '@tensorflow/tfjs',
   'ml-matrix'
 ];
 
-// ESM build
-const esmConfig = {
-  input: 'src/index.ts',
+const library = (input, file, format, tsconfig, minify = false) => ({
+  input,
   output: {
-    file: 'dist/index.esm.js',
-    format: 'esm',
+    file,
+    format,
     sourcemap: true,
     exports: 'named'
   },
@@ -27,67 +28,25 @@ const esmConfig = {
     }),
     commonjs(),
     typescript({
-      tsconfig: './tsconfig.esm.json',
-      declaration: false
-    })
-  ]
-};
-
-// ESM minified build
-const esmMinConfig = {
-  input: 'src/index.ts',
-  output: {
-    file: 'dist/index.esm.min.js',
-    format: 'esm',
-    sourcemap: true,
-    exports: 'named'
-  },
-  external,
-  plugins: [
-    resolve({
-      browser: true,
-      preferBuiltins: false
-    }),
-    commonjs(),
-    typescript({
-      tsconfig: './tsconfig.esm.json',
+      tsconfig,
       declaration: false
     }),
-    terser()
+    ...(minify ? [terser()] : [])
   ]
-};
+});
 
-// CommonJS build
-const cjsConfig = {
-  input: 'src/index.ts',
+const types = (input, file) => ({
+  input,
   output: {
-    file: 'dist/index.cjs',
-    format: 'cjs',
-    sourcemap: true,
-    exports: 'named'
-  },
-  external,
-  plugins: [
-    resolve({
-      browser: true,
-      preferBuiltins: false
-    }),
-    commonjs(),
-    typescript({
-      tsconfig: './tsconfig.cjs.json',
-      declaration: false
-    })
-  ]
-};
-
-// Type definitions bundle
-const dtsConfig = {
-  input: 'dist/types/index.d.ts',
-  output: {
-    file: 'dist/index.d.ts',
+    file,
     format: 'esm'
   },
   plugins: [dts()]
-};
+});
 
-export default [esmConfig, esmMinConfig, cjsConfig, dtsConfig];
+export default [
+  library('src/index.ts', 'dist/index.esm.js', 'esm', './tsconfig.esm.json'),
+  library('src/index.ts', 'dist/index.esm.min.js', 'esm', './tsconfig.esm.json', true),
+  library('src/index.ts', 'dist/index.cjs', 'cjs', './tsconfig.cjs.json'),
+  types('dist/types/index.d.ts', 'dist/index.d.ts')
+];
