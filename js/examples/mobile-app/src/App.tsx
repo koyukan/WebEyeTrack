@@ -18,6 +18,9 @@ import {
   pickSample,
   targetToPixels,
 } from './calibration';
+import { installTestCamera, testUa, workerUrlFor } from './testMode';
+
+const testCamera = installTestCamera();
 
 type Stage =
   | 'intro'
@@ -151,7 +154,7 @@ export default function App() {
       const webcam = new WebcamClient('webcam');
       const origin = location.origin;
       const proxy = new WebEyeTrackProxy(webcam, {
-        workerUrl: `${origin}/webeyetrack.worker.js`,
+        workerUrl: workerUrlFor(origin),
         modelPath: `${origin}/web/model.json`,
         faceLandmarker: { wasmPath: `${origin}/mediapipe`, delegate: delegateFromUrl() },
         clickCalibration: false,
@@ -342,7 +345,7 @@ export default function App() {
     stage === 'facecheck' || stage === 'loading' ? 'large' : 'small';
 
   return (
-    <div className="app">
+    <div className="app" data-stage={stage}>
       <video id="webcam" className={`preview preview-${previewMode}`} autoPlay playsInline muted />
 
       <div ref={dotRef} className="gaze-dot" />
@@ -443,6 +446,7 @@ export default function App() {
           <div>{stats.fps} fps · {Math.round(stats.stepMs)} ms per frame</div>
           <div>Screen: {profileKey} · view {Math.round(vp.width)}×{Math.round(vp.height)}</div>
           <div>Calibrated: {profileKeys.length ? profileKeys.join(', ') : 'none'}</div>
+          {(testCamera || testUa) && <div>Test mode: {testCamera ? 'recorded camera' : ''} {testUa ? `worker UA ${testUa}` : ''}</div>}
           {stage === 'tracking' && <button className="link" onClick={restart}>Stop camera</button>}
         </div>
       )}
