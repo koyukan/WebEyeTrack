@@ -4,6 +4,17 @@ All notable changes to this enhanced fork of WebEyeTrack are documented in this 
 
 This fork is maintained by Huseyin Koyukan and is based on the original [WebEyeTrack](https://github.com/RedForestAI/WebEyeTrack) by Eduardo Davalos et al.
 
+## [2.0.1] - 2026-12-18
+
+### Fixed
+
+- `webeyetrack.worker.js.LICENSE.txt`, the notice the worker's first line points to, now carries WebEyeTrack's own MIT license and the license of every npm package the worker bundles: TensorFlow.js, MediaPipe Tasks Vision, ml-matrix, seedrandom and long. For TensorFlow.js Layers that is the copyright block and MIT terms from its `LICENSE` at tag tfjs-v4.22.0. The notice used to hold only the comments webpack extracts, which left out WebEyeTrack's license and the MIT and Apache texts. Those comments are kept in the notice.
+- The README and the demo app copy the notice next to the worker.
+
+### Build
+
+- `scripts/write-worker-notice.js` writes the notice after each worker build. It takes the package list from the worker's source map, so the notice can't fall behind what the worker bundles. A bundled package that ships no license file needs a text in `licenses/`, unless it is Apache-2.0. License texts are written with LF line endings. `validate-build.sh` fails when any license section is missing or differs, text included, or when the extracted comments are gone.
+
 ## [2.0.0] - 2026-12-17
 
 ### Changed (breaking)

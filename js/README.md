@@ -208,7 +208,7 @@ const eyeTrackProxy = new WebEyeTrackProxy(webcamClient, {
 
 When using Vite, you need to:
 1. Exclude webeyetrack from dependency optimization (to avoid webpack-specific code)
-2. Copy the worker to your public directory
+2. Copy the worker and its license notice to your public directory
 
 ```typescript
 // vite.config.ts
@@ -221,9 +221,10 @@ export default defineConfig({
     {
       name: 'copy-worker',
       buildStart() {
-        const src = resolve(__dirname, 'node_modules/@koyukan/webeyetrack/dist/webeyetrack.worker.js')
-        const dest = resolve(__dirname, 'public/webeyetrack.worker.js')
-        copyFileSync(src, dest)
+        const dist = resolve(__dirname, 'node_modules/@koyukan/webeyetrack/dist')
+        for (const file of ['webeyetrack.worker.js', 'webeyetrack.worker.js.LICENSE.txt']) {
+          copyFileSync(resolve(dist, file), resolve(__dirname, 'public', file))
+        }
       }
     }
   ],
@@ -243,7 +244,7 @@ const eyeTrackProxy = new WebEyeTrackProxy(webcamClient, {
 
 ## Webpack / Create React App
 
-Webpack doesn't bundle the worker either. Copy `node_modules/@koyukan/webeyetrack/dist/webeyetrack.worker.js` into your `public/` folder, for example from a `postinstall` script as the [demo app](./examples/demo-app/scripts/copy-worker.js) does, then pass its URL:
+Webpack doesn't bundle the worker either. Copy `webeyetrack.worker.js` and its license notice, `webeyetrack.worker.js.LICENSE.txt`, from `node_modules/@koyukan/webeyetrack/dist/` into your `public/` folder, for example from a `postinstall` script as the [demo app](./examples/demo-app/scripts/copy-worker.js) does, then pass the worker's URL:
 
 ```typescript
 const eyeTrackProxy = new WebEyeTrackProxy(webcamClient, {
@@ -253,7 +254,7 @@ const eyeTrackProxy = new WebEyeTrackProxy(webcamClient, {
 
 ## CDN Deployment
 
-When serving from a CDN, ensure `webeyetrack.worker.js` is accessible:
+When serving from a CDN, ensure `webeyetrack.worker.js` and `webeyetrack.worker.js.LICENSE.txt` are accessible:
 
 ```typescript
 const eyeTrackProxy = new WebEyeTrackProxy(webcamClient, {
@@ -267,6 +268,7 @@ const eyeTrackProxy = new WebEyeTrackProxy(webcamClient, {
 - **Dependencies**: TensorFlow.js (bundled), MediaPipe (loaded from CDN)
 - **Format**: UMD (works in all environments)
 - **Source Maps**: Available for debugging
+- **License notice**: `webeyetrack.worker.js.LICENSE.txt` holds WebEyeTrack's license and the licenses of every package the worker bundles. Serve it next to the worker, whose first line points to it.
 
 ## Troubleshooting
 

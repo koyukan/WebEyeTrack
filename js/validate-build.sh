@@ -161,6 +161,13 @@ echo ""
 echo "Worker Bundle Validation:"
 check_string_in_file "$DIST_DIR/webeyetrack.worker.js" "WebEyeTrack" "Worker contains WebEyeTrack"
 check_string_in_file "$DIST_DIR/webeyetrack.worker.js" "importScripts" "Worker loads MediaPipe from CDN"
+if node scripts/write-worker-notice.js --check; then
+    echo "✅ PASS: Worker notice holds the full license text of WebEyeTrack and every bundled package"
+else
+    echo "❌ FAIL: Worker notice is incomplete"
+    FAILED=1
+    exit 1
+fi
 echo ""
 
 echo "==================================="
