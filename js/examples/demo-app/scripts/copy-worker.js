@@ -43,10 +43,11 @@ try {
     fs.mkdirSync(publicDir, { recursive: true });
   }
 
-  // Copy file
+  // Copy the worker and the license notice its first line points to
   fs.copyFileSync(source, destination);
+  fs.copyFileSync(`${source}.LICENSE.txt`, `${destination}.LICENSE.txt`);
 
-  console.log('✅ Copied webeyetrack.worker.js to public/');
+  console.log('✅ Copied webeyetrack.worker.js and its license notice to public/');
   console.log('   Source:', source);
 } catch (error) {
   console.error('❌ Failed to copy worker:', error.message);

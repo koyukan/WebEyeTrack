@@ -10,11 +10,12 @@ export default defineConfig({
     {
       name: 'copy-worker',
       buildStart() {
-        const workerSrc = resolve(__dirname, '../../dist/webeyetrack.worker.js')
-        const workerDest = resolve(__dirname, 'public/webeyetrack.worker.js')
         try {
-          copyFileSync(workerSrc, workerDest)
-          console.log('✅ Copied webeyetrack.worker.js to public/')
+          // The worker and the license notice its first line points to
+          for (const file of ['webeyetrack.worker.js', 'webeyetrack.worker.js.LICENSE.txt']) {
+            copyFileSync(resolve(__dirname, '../../dist', file), resolve(__dirname, 'public', file))
+          }
+          console.log('✅ Copied webeyetrack.worker.js and its license notice to public/')
         } catch (err) {
           console.warn('⚠️  Could not copy worker file:', err)
         }

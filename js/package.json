@@ -1,6 +1,6 @@
 {
   "name": "@koyukan/webeyetrack",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Enhanced WebEyeTrack with professional-grade features, performance optimizations, and improved developer experience",
   "main": "./dist/index.cjs",
   "module": "./dist/index.esm.js",
@@ -24,7 +24,7 @@
   "scripts": {
     "clean": "rm -rf dist",
     "build:webpack": "webpack --config webpack.config.js",
-    "build:worker": "webpack --config webpack.worker.config.js",
+    "build:worker": "webpack --config webpack.worker.config.js && node scripts/write-worker-notice.js",
     "build:rollup": "rollup -c rollup.config.js",
     "build:types": "tsc --project tsconfig.types.json",
     "build": "npm run clean && npm run build:types && npm run build:rollup && npm run build:webpack && npm run build:worker",

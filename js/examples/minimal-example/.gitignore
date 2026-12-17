@@ -26,3 +26,4 @@ dist-ssr
 # Generated worker files
 public/webeyetrack.worker.js
 public/webeyetrack.worker.js.map
+public/webeyetrack.worker.js.LICENSE.txt
