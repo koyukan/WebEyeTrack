@@ -1,3 +1,4 @@
+import * as tf from '@tensorflow/tfjs';
 import WebEyeTrack from './WebEyeTrack';
 
 let tracker: WebEyeTrack;
@@ -11,10 +12,21 @@ self.onmessage = async (e) => {
 
   switch (type) {
     case 'init':
-      tracker = new WebEyeTrack();
-      await tracker.initialize(payload?.modelPath);
-      self.postMessage({ type: 'ready' });
-      status = 'idle';
+      try {
+        tracker = new WebEyeTrack(5, 60, payload?.maxCalibPoints, undefined, payload?.faceLandmarker);
+        await tracker.initialize(payload?.modelPath);
+        self.postMessage({
+          type: 'ready',
+          info: {
+            faceLandmarkerDelegate: tracker.faceLandmarkerDelegate,
+            tfBackend: tf.getBackend(),
+          }
+        });
+        status = 'idle';
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        self.postMessage({ type: 'error', stage: 'init', error: message });
+      }
       break;
 
     case 'step':

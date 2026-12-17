@@ -31,8 +31,18 @@ export default class WebcamClient implements IDisposable {
                 audio: false
             };
 
+            if (!navigator.mediaDevices?.getUserMedia) {
+                throw new Error('Camera access is not available. The page must be served over HTTPS.');
+            }
+
             // Request webcam access
             this.stream = await navigator.mediaDevices.getUserMedia(constraints);
+
+            // iOS Safari only plays camera video inline when it is muted and
+            // marked playsinline; otherwise frames never arrive.
+            this.videoElement.muted = true;
+            this.videoElement.playsInline = true;
+            this.videoElement.setAttribute('playsinline', '');
             this.videoElement.srcObject = this.stream;
 
             // Set the callback if provided
@@ -42,7 +52,9 @@ export default class WebcamClient implements IDisposable {
 
             // Start video playback
             this.videoElement.onloadedmetadata = () => {
-                this.videoElement.play();
+                this.videoElement.play().catch((err) => {
+                    console.error('Video playback failed:', err);
+                });
             };
 
             // Store handler reference for cleanup
@@ -53,6 +65,7 @@ export default class WebcamClient implements IDisposable {
 
         } catch (error) {
             console.error("Error accessing the webcam:", error);
+            throw error;
         }
     }
 

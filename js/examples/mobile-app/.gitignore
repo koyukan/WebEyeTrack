@@ -1,0 +1,5 @@
+node_modules
+dist
+public/webeyetrack.worker.js
+public/webeyetrack.worker.js.LICENSE.txt
+public/mediapipe

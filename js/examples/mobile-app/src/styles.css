@@ -1,0 +1,205 @@
+:root {
+  color-scheme: dark;
+  --bg: #101418;
+  --panel: rgba(28, 34, 40, 0.92);
+  --text: #eef2f5;
+  --muted: #9aa7b2;
+  --accent: #4fd1c5;
+  --warn: #f6ad55;
+  --dot: #ff3d9a;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.app {
+  position: fixed;
+  inset: 0;
+}
+
+button {
+  font: inherit;
+  color: var(--text);
+  background: #2b343d;
+  border: 1px solid #3a4651;
+  border-radius: 12px;
+  padding: 12px 16px;
+  min-height: 44px;
+  cursor: pointer;
+}
+button:disabled { opacity: 0.45; cursor: default; }
+button.primary {
+  background: var(--accent);
+  color: #062521;
+  border: none;
+  font-weight: 600;
+  width: 100%;
+  margin-top: 8px;
+}
+button.link {
+  background: none;
+  border: none;
+  padding: 4px 0;
+  min-height: 0;
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.panel {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(92vw, 420px);
+  background: var(--panel);
+  border-radius: 18px;
+  padding: 20px;
+  z-index: 20;
+}
+.panel.center { top: 50%; transform: translate(-50%, -50%); }
+.panel.bottom { bottom: calc(env(safe-area-inset-bottom) + 16px); }
+.panel h1 { margin: 0 0 4px; font-size: 1.6rem; }
+.panel p { margin: 8px 0; line-height: 1.4; }
+.panel ol { padding-left: 20px; line-height: 1.5; color: var(--muted); }
+
+.small { font-size: 0.85rem; color: var(--muted); }
+.warn { color: var(--warn); }
+
+.preview {
+  position: absolute;
+  left: 50%;
+  object-fit: cover;
+  transform: translateX(-50%) scaleX(-1);
+  border-radius: 14px;
+  background: #000;
+  z-index: 5;
+  transition: all 0.25s ease;
+}
+.preview-large {
+  top: calc(env(safe-area-inset-top) + 16px);
+  width: min(80vw, 420px);
+  aspect-ratio: 3 / 4;
+  max-height: 55vh;
+}
+@media (orientation: landscape) {
+  .preview-large { aspect-ratio: 4 / 3; max-height: 50vh; width: auto; height: 50vh; }
+}
+.preview-small {
+  top: calc(env(safe-area-inset-top) + 8px);
+  width: 72px;
+  height: 96px;
+  opacity: 0.8;
+}
+/* Still playing, so frames keep coming, but out of the way of the dots */
+.preview-hidden {
+  top: calc(env(safe-area-inset-top) + 4px);
+  width: 32px;
+  height: 24px;
+  opacity: 0.25;
+}
+
+.gaze-dot {
+  position: fixed;
+  left: -14px;
+  top: -14px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--dot);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.6);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 30;
+  transition: transform 0.06s linear, opacity 0.15s;
+}
+
+.target {
+  position: absolute;
+  width: 72px;
+  height: 72px;
+  margin: -36px 0 0 -36px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  z-index: 25;
+  touch-action: none;
+  display: grid;
+  place-items: center;
+}
+.target span {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 6px rgba(79, 209, 197, 0.25);
+  transition: transform 1.2s ease;
+}
+.target span::after {
+  content: "";
+  display: block;
+  width: 6px;
+  height: 6px;
+  margin: 10px auto;
+  border-radius: 50%;
+  background: #062521;
+}
+.target-collecting span { transform: scale(0.45); background: var(--dot); }
+
+.hint {
+  position: absolute;
+  left: 50%;
+  top: 62%;
+  transform: translateX(-50%);
+  width: min(86vw, 380px);
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.95rem;
+  pointer-events: none;
+  z-index: 10;
+}
+.hint p { margin: 4px 0; }
+
+.toolbar {
+  position: absolute;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + 12px);
+  transform: translateX(-50%);
+  width: min(94vw, 460px);
+  background: var(--panel);
+  border-radius: 16px;
+  padding: 10px;
+  z-index: 20;
+}
+.toolbar-row { display: flex; gap: 8px; }
+.toolbar-row button { flex: 1; padding: 10px 6px; font-size: 0.9rem; }
+.toolbar p { margin: 8px 4px 0; }
+
+.debug {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: calc(env(safe-area-inset-top) + 112px);
+  margin: 0 auto;
+  max-width: 420px;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--muted);
+  background: rgba(0, 0, 0, 0.55);
+  border-radius: 10px;
+  padding: 8px 10px;
+  z-index: 15;
+  pointer-events: auto;
+}

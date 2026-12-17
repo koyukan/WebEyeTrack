@@ -3,6 +3,21 @@ import { GazeResult } from "./types";
 import { IDisposable } from "./IDisposable";
 import { createWebEyeTrackWorker, WorkerConfig } from "./WorkerFactory";
 
+export interface WebEyeTrackReadyInfo {
+  /** MediaPipe delegate that started: 'GPU' or 'CPU'. */
+  faceLandmarkerDelegate: 'GPU' | 'CPU' | null;
+  /** TensorFlow.js backend in the worker, e.g. 'webgl' or 'cpu'. */
+  tfBackend: string;
+}
+
+/** iPhone, iPod, and iPad (including iPadOS that reports itself as a Mac). */
+export function isIOSDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  if (/iPhone|iPad|iPod/i.test(ua)) return true;
+  return /Macintosh/i.test(ua) && (navigator.maxTouchPoints ?? 0) > 1;
+}
+
 export default class WebEyeTrackProxy implements IDisposable {
   private worker: Worker;
   private clickHandler: ((e: MouseEvent) => void) | null = null;
@@ -12,6 +27,12 @@ export default class WebEyeTrackProxy implements IDisposable {
   private adaptReject: ((error: Error) => void) | null = null;
 
   public status: 'idle' | 'inference' | 'calib' = 'idle';
+
+  /** Set once the worker has loaded its models. */
+  public readyInfo: WebEyeTrackReadyInfo | null = null;
+
+  /** Whether page clicks and taps feed the model as calibration points. */
+  public clickCalibration: boolean;
 
   constructor(webcamClient: WebcamClient, workerConfig?: WorkerConfig) {
 
@@ -27,7 +48,9 @@ export default class WebEyeTrackProxy implements IDisposable {
       // Switch state based on message type
       switch (mess.data.type) {
         case 'ready':
-          console.log('[WebEyeTrackProxy] Worker is ready');
+          console.log('[WebEyeTrackProxy] Worker is ready', mess.data.info);
+          this.readyInfo = mess.data.info ?? null;
+          if (this.readyInfo) this.onReady(this.readyInfo);
 
           // Start the webcam client and set up the frame callback
           webcamClient.startWebcam(async (frame: ImageData, timestamp: number) => {
@@ -38,7 +61,14 @@ export default class WebEyeTrackProxy implements IDisposable {
                 payload: { frame, timestamp }
               })
             }
+          }).catch((error: unknown) => {
+            this.onError(error instanceof Error ? error : new Error(String(error)), 'camera');
           });
+          break;
+
+        case 'error':
+          console.error(`[WebEyeTrackProxy] Worker error during ${mess.data.stage}:`, mess.data.error);
+          this.onError(new Error(mess.data.error), mess.data.stage ?? 'worker');
           break;
 
         case 'stepResult':
@@ -78,11 +108,32 @@ export default class WebEyeTrackProxy implements IDisposable {
 
     this.worker.onmessage = this.messageHandler;
 
+    // Resolve the MediaPipe delegate here, where the full navigator is
+    // available: iOS Safari gives wrong results on the GPU delegate.
+    const faceLandmarker = { ...(workerConfig?.faceLandmarker ?? {}) };
+    if ((faceLandmarker.delegate ?? 'auto') === 'auto' && isIOSDevice()) {
+      faceLandmarker.delegate = 'CPU';
+    }
+
     // Initialize the worker with optional modelPath
-    this.worker.postMessage({ type: 'init', payload: { modelPath: workerConfig?.modelPath } });
+    this.worker.postMessage({
+      type: 'init',
+      payload: {
+        modelPath: workerConfig?.modelPath,
+        faceLandmarker,
+        maxCalibPoints: workerConfig?.maxCalibPoints
+      }
+    });
+
+    this.worker.onerror = (e: ErrorEvent) => {
+      this.onError(new Error(e.message || 'Worker failed to load'), 'worker');
+    };
+
+    this.clickCalibration = workerConfig?.clickCalibration ?? true;
 
     // Store click handler reference for cleanup
     this.clickHandler = (e: MouseEvent) => {
+      if (!this.clickCalibration) return;
       // Convert px to normalized coordinates
       const normX = (e.clientX / window.innerWidth) - 0.5;
       const normY = (e.clientY / window.innerHeight) - 0.5;
@@ -98,6 +149,12 @@ export default class WebEyeTrackProxy implements IDisposable {
   onGazeResults: (gazeResult: GazeResult) => void = () => {
     console.warn('onGazeResults callback not set');
   }
+
+  /** Called once the worker has loaded its models, before the camera starts. */
+  onReady: (info: WebEyeTrackReadyInfo) => void = () => {};
+
+  /** Called when the worker, its models or the camera fail to start. */
+  onError: (error: Error, stage: string) => void = () => {};
 
   /**
    * Perform calibration adaptation
@@ -193,6 +250,8 @@ export default class WebEyeTrackProxy implements IDisposable {
       window.removeEventListener('click', this.clickHandler);
       this.clickHandler = null;
     }
+
+    this.worker.onerror = null;
 
     // Remove message handler
     if (this.messageHandler) {

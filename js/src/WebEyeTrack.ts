@@ -4,7 +4,7 @@ import { Matrix } from 'ml-matrix';
 
 import { Point, GazeResult } from "./types";
 import BlazeGaze from "./BlazeGaze";
-import FaceLandmarkerClient from "./FaceLandmarkerClient";
+import FaceLandmarkerClient, { FaceLandmarkerOptions } from "./FaceLandmarkerClient";
 import { IDisposable } from "./IDisposable";
 import { 
   computeFaceOrigin3D, 
@@ -58,6 +58,7 @@ export default class WebEyeTrack implements IDisposable {
   private faceWidthComputed: boolean = false;
   private faceWidthCm: number = -1;
   private perspectiveMatrixSet: boolean = false;
+  private perspectiveAspect: number = 0;
   private perspectiveMatrix: Matrix = new Matrix(4, 4);
   private intrinsicsMatrixSet: boolean = false;
   private intrinsicsMatrix: Matrix = new Matrix(3, 3);
@@ -99,18 +100,24 @@ export default class WebEyeTrack implements IDisposable {
       maxPoints: number = 5,              // Deprecated: use maxClickPoints instead
       clickTTL: number = 60,              // Time-to-live for click points in seconds
       maxCalibPoints?: number,            // Max calibration points (4 or 9 typically)
-      maxClickPoints?: number             // Max clickstream points
+      maxClickPoints?: number,            // Max clickstream points
+      faceLandmarkerOptions?: FaceLandmarkerOptions
     ) {
 
     // Initialize services
     this.blazeGaze = new BlazeGaze();
-    this.faceLandmarkerClient = new FaceLandmarkerClient();
+    this.faceLandmarkerClient = new FaceLandmarkerClient(faceLandmarkerOptions);
     this.kalmanFilter = new KalmanFilter2D();
 
     // Storing configs with backward compatibility
     this.maxCalibPoints = maxCalibPoints ?? 4;           // Default: 4-point calibration
     this.maxClickPoints = maxClickPoints ?? maxPoints;   // Use maxClickPoints if provided, else maxPoints
     this.clickTTL = clickTTL;
+  }
+
+  /** The MediaPipe delegate in use ('GPU' or 'CPU'), once initialized. */
+  get faceLandmarkerDelegate(): 'GPU' | 'CPU' | null {
+    return this.faceLandmarkerClient.activeDelegate;
   }
 
   async initialize(modelPath?: string): Promise<void> {
@@ -398,9 +405,12 @@ export default class WebEyeTrack implements IDisposable {
     const height = frame.height;
 
     // If perspective matrix is not set, initialize it
-    if (!this.perspectiveMatrixSet) {
-      const aspectRatio = width / height;
+    // Rebuild it when the frame shape changes too: phone cameras swap width
+    // and height when the device rotates.
+    const aspectRatio = width / height;
+    if (!this.perspectiveMatrixSet || Math.abs(aspectRatio - this.perspectiveAspect) > 1e-3) {
       this.perspectiveMatrix = createPerspectiveMatrix(aspectRatio);
+      this.perspectiveAspect = aspectRatio;
       this.perspectiveMatrixSet = true;
     }
 

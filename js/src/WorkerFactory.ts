@@ -1,6 +1,19 @@
+import type { FaceLandmarkerOptions } from './FaceLandmarkerClient';
+
 export interface WorkerConfig {
   workerUrl?: string;
   modelPath?: string;
+  /** Where MediaPipe's WASM and face model load from, and which delegate runs it. */
+  faceLandmarker?: FaceLandmarkerOptions;
+  /**
+   * When true (the default, for backward compatibility), every click or tap
+   * anywhere on the page is treated as a calibration point. Apps with their
+   * own calibration screen, and any phone app where taps are ordinary UI
+   * input, should set this to false.
+   */
+  clickCalibration?: boolean;
+  /** Most calibration points kept at once (default 4). Use 9 for a 9-dot screen. */
+  maxCalibPoints?: number;
 }
 
 export function createWebEyeTrackWorker(config?: WorkerConfig): Worker {
