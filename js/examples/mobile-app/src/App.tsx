@@ -18,7 +18,7 @@ import {
   pickSample,
   targetToPixels,
 } from './calibration';
-import { installTestCamera, testUa, workerUrlFor } from './testMode';
+import { installTestCamera, onTestLog, testLog, testLogEnabled, testUa, workerUrlFor } from './testMode';
 
 const testCamera = installTestCamera();
 
@@ -66,6 +66,8 @@ export default function App() {
   const [profileKeys, setProfileKeys] = useState<string[]>([]);
   const [showDebug, setShowDebug] = useState(false);
   const [, setViewportTick] = useState(0);
+  const [logLines, setLogLines] = useState<string[]>([]);
+  useEffect(() => (testLogEnabled ? onTestLog(setLogLines) : undefined), []);
 
   const proxyRef = useRef<WebEyeTrackProxy | null>(null);
   const webcamRef = useRef<WebcamClient | null>(null);
@@ -82,6 +84,7 @@ export default function App() {
   const faceSinceRef = useRef<number | null>(null);
 
   const go = useCallback((s: Stage) => {
+    if (testLogEnabled && stageRef.current !== s) testLog(`stage: ${s}`);
     stageRef.current = s;
     setStage(s);
   }, []);
@@ -449,6 +452,9 @@ export default function App() {
           {(testCamera || testUa) && <div>Test mode: {testCamera ? 'recorded camera' : ''} {testUa ? `worker UA ${testUa}` : ''}</div>}
           {stage === 'tracking' && <button className="link" onClick={restart}>Stop camera</button>}
         </div>
+      )}
+      {testLogEnabled && (
+        <pre className="testlog" data-testid="testlog">{logLines.slice(-14).join('\n')}</pre>
       )}
     </div>
   );

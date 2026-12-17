@@ -12,5 +12,25 @@
   if (ua) {
     Object.defineProperty(Object.getPrototypeOf(self.navigator), 'userAgent', { get: function () { return ua; } });
   }
+  // Mirror the worker's console to the page, where the test log shows it.
+  ['log', 'warn', 'error'].forEach(function (level) {
+    var orig = console[level].bind(console);
+    console[level] = function () {
+      orig.apply(null, arguments);
+      try {
+        var text = Array.prototype.map.call(arguments, function (a) {
+          return a instanceof Error ? a.message : typeof a === 'object' ? JSON.stringify(a) : String(a);
+        }).join(' ');
+        self.postMessage({ type: 'testlog', level: level, text: text.slice(0, 300) });
+      } catch (e) { /* ignore */ }
+    };
+  });
+  self.addEventListener('error', function (e) {
+    self.postMessage({ type: 'testlog', level: 'error', text: 'Uncaught: ' + e.message });
+  });
+  self.addEventListener('unhandledrejection', function (e) {
+    var r = e.reason;
+    self.postMessage({ type: 'testlog', level: 'error', text: 'Unhandled rejection: ' + (r && r.message ? r.message : String(r)) });
+  });
   importScripts(new URL('/webeyetrack.worker.js', self.location.href).href);
 })();
