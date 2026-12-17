@@ -21,6 +21,7 @@ import {
 } from './calibration';
 import { installTestCamera, testMode, testUa, workerUrlFor } from './testMode';
 import { currentLogText, formatLog, log, onLog, previousLog } from './log';
+import { GazeSmoother } from './smoothing';
 
 const testCamera = installTestCamera();
 
@@ -34,6 +35,9 @@ type Stage =
   | 'needsCalib'
   | 'check'
   | 'error';
+
+/** 'uncalibrated' uses the pretrained model as is; 'calibrated' after a fit. */
+type Mode = 'calibrated' | 'uncalibrated';
 
 interface Stats {
   fps: number;
@@ -67,6 +71,7 @@ export default function App() {
   const [profileKey, setProfileKey] = useState(getProfileKey());
   const [profileKeys, setProfileKeys] = useState<string[]>([]);
   const [showDebug, setShowDebug] = useState(false);
+  const [mode, setModeState] = useState<Mode | null>(null);
   const [, setViewportTick] = useState(0);
   const [logLines, setLogLines] = useState<string[]>([]);
   const [showLog, setShowLog] = useState(testMode);
@@ -88,6 +93,19 @@ export default function App() {
   const frameCountRef = useRef(0);
   const stepMsRef = useRef(0);
   const faceSinceRef = useRef<number | null>(null);
+  const modeRef = useRef<Mode | null>(null);
+  const wantCalibrationRef = useRef(true);
+  const smootherRef = useRef(new GazeSmoother());
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const gridCellRef = useRef(-1);
+
+  const enterUncalibratedRef = useRef<() => void>(() => {});
+
+  const setMode = useCallback((m: Mode | null) => {
+    if (modeRef.current !== m) log(`Mode: ${m ?? 'none'}`);
+    modeRef.current = m;
+    setModeState(m);
+  }, []);
 
   const go = useCallback((s: Stage) => {
     if (stageRef.current !== s) log(`Screen: ${s}`);
@@ -103,7 +121,10 @@ export default function App() {
     stepMsRef.current = r.durations?.total ?? 0;
     if (bufferRef.current) bufferRef.current.push(r);
 
-    if (stageRef.current === 'loading') go('facecheck');
+    if (stageRef.current === 'loading') {
+      if (wantCalibrationRef.current) go('facecheck');
+      else enterUncalibratedRef.current();
+    }
 
     const now = performance.now();
     if (hasFace(r) && r.gazeState === 'open') {
@@ -114,19 +135,31 @@ export default function App() {
 
     // Move the gaze dot directly, without a React render per frame
     const dot = dotRef.current;
-    if (dot) {
-      const show =
-        (stageRef.current === 'tracking' || stageRef.current === 'check') &&
-        hasFace(r) && r.gazeState === 'open';
-      if (show) {
-        const vp = getViewport();
-        const x = Math.min(Math.max((r.normPog[0] + 0.5) * vp.width, 0), vp.width);
-        const y = Math.min(Math.max((r.normPog[1] + 0.5) * vp.height, 0), vp.height);
+    const open = hasFace(r) && r.gazeState === 'open';
+    const show = (stageRef.current === 'tracking' || stageRef.current === 'check') && open;
+    let cell = -1;
+    if (show) {
+      const [sx, sy] = smootherRef.current.filter(r.normPog[0], r.normPog[1], now);
+      const vp = getViewport();
+      const x = Math.min(Math.max((sx + 0.5) * vp.width, 0), vp.width);
+      const y = Math.min(Math.max((sy + 0.5) * vp.height, 0), vp.height);
+      if (dot) {
         dot.style.transform = `translate(${x}px, ${y}px)`;
         dot.style.opacity = '1';
-      } else {
-        dot.style.opacity = '0';
       }
+      const col = Math.min(2, Math.floor((x / vp.width) * 3));
+      const row = Math.min(2, Math.floor((y / vp.height) * 3));
+      cell = row * 3 + col;
+    } else {
+      if (!open) smootherRef.current.reset();
+      if (dot) dot.style.opacity = '0';
+    }
+    // Highlight the 3x3 region being looked at (shown in uncalibrated mode)
+    if (cell !== gridCellRef.current && gridRef.current) {
+      const cells = gridRef.current.children;
+      if (gridCellRef.current >= 0) cells[gridCellRef.current]?.classList.remove('on');
+      if (cell >= 0) cells[cell]?.classList.add('on');
+      gridCellRef.current = cell;
     }
   }, [go]);
 
@@ -156,7 +189,9 @@ export default function App() {
 
   useEffect(() => stop, [stop]);
 
-  const start = useCallback(() => {
+  const start = useCallback((wantCalibration: boolean) => {
+    wantCalibrationRef.current = wantCalibration;
+    log(`Start chosen: ${wantCalibration ? 'calibrate' : 'use without calibrating'}`);
     setError(null);
     setProgress(null);
     go('loading');
@@ -204,8 +239,9 @@ export default function App() {
     profilesRef.current.clear();
     setProfileKeys([]);
     setInfo(null);
+    setMode(null);
     go('intro');
-  }, [go, stop]);
+  }, [go, setMode, stop]);
 
   // ---- Calibration --------------------------------------------------------
 
@@ -276,13 +312,51 @@ export default function App() {
       profilesRef.current.set(profile.key, profile);
       setProfileKeys([...profilesRef.current.keys()]);
       setLastError(null);
+      setMode('calibrated');
+      smootherRef.current.reset();
       go('tracking');
     } catch (e) {
       log(`[error calibration] ${e instanceof Error ? e.message : String(e)}`);
       setError(`Calibration failed: ${e instanceof Error ? e.message : String(e)}`);
       go('error');
     }
-  }, [applyProfile, collect, collecting, go, pointIndex]);
+  }, [applyProfile, collect, collecting, go, pointIndex, setMode]);
+
+  // ---- Uncalibrated mode and switching ----------------------------------
+
+  const enterUncalibrated = useCallback(() => {
+    // Back to the pretrained weights, with no calibration points
+    proxyRef.current?.resetAllBuffers();
+    smootherRef.current.reset();
+    setLastError(null);
+    setCalibMessage(null);
+    setMode('uncalibrated');
+    go('tracking');
+  }, [go, setMode]);
+  enterUncalibratedRef.current = enterUncalibrated;
+
+  const useSavedCalibration = useCallback(async () => {
+    const saved = profilesRef.current.get(profileKeyRef.current);
+    if (!saved) return;
+    go('adapting');
+    try {
+      await applyProfile(saved);
+      setMode('calibrated');
+      smootherRef.current.reset();
+      setLastError(null);
+      go('tracking');
+    } catch (e) {
+      setError(`Calibration failed: ${e instanceof Error ? e.message : String(e)}`);
+      go('error');
+    }
+  }, [applyProfile, go, setMode]);
+
+  const cancelCalibration = useCallback(() => {
+    setCollecting(false);
+    bufferRef.current = null;
+    setCalibMessage(null);
+    go(modeRef.current ? 'tracking' : 'facecheck');
+  }, [go]);
 
   // ---- Accuracy check -----------------------------------------------------
 
@@ -338,6 +412,10 @@ export default function App() {
           setCalibMessage('The screen turned, so calibration started over for this orientation.');
           return;
         }
+        if ((s === 'tracking' || s === 'check') && modeRef.current === 'uncalibrated') {
+          smootherRef.current.reset();
+          return; // the pretrained model needs no per-orientation fit
+        }
         if (s === 'tracking' || s === 'check' || s === 'needsCalib') {
           const saved = profilesRef.current.get(key);
           if (saved) {
@@ -374,6 +452,14 @@ export default function App() {
     <div className="app" data-stage={stage}>
       <video id="webcam" className={`preview preview-${previewMode}`} autoPlay playsInline muted />
 
+      <div
+        ref={gridRef}
+        className="gaze-grid"
+        hidden={!(mode === 'uncalibrated' && (stage === 'tracking' || stage === 'check'))}
+        aria-hidden="true"
+      >
+        {Array.from({ length: 9 }, (_, i) => <div key={i} />)}
+      </div>
       <div ref={dotRef} className="gaze-dot" />
 
       {targetPx && (
@@ -394,9 +480,10 @@ export default function App() {
           <ol>
             <li>Allow the camera.</li>
             <li>Hold your phone at a comfortable distance, face lit from the front.</li>
-            <li>Look at each dot and tap it ({isSmallScreen() ? 5 : 9} dots).</li>
+            <li>Look at each dot and tap it ({isSmallScreen() ? 5 : 9} dots), or skip this for rough tracking.</li>
           </ol>
-          <button className="primary" onClick={start}>Start</button>
+          <button className="primary" onClick={() => start(true)}>Calibrate</button>
+          <button className="secondary" onClick={() => start(false)}>Use without calibrating</button>
           <p className="small">Video stays on your device. Nothing is uploaded.</p>
           {previousLog && (
             <button className="link" onClick={() => { setLogTab('last'); setShowLog(true); }}>
@@ -421,6 +508,7 @@ export default function App() {
           <button className="primary" disabled={!faceSteady} onClick={beginCalibration}>
             Start calibration
           </button>
+          <button className="secondary" onClick={enterUncalibrated}>Use without calibrating</button>
         </div>
       )}
 
@@ -429,6 +517,7 @@ export default function App() {
           <p>{collecting ? 'Keep looking at the dot…' : `Look at the dot, then tap it. ${pointIndex + 1} of ${total}`}</p>
           {calibMessage && <p className="warn">{calibMessage}</p>}
           {!stats.face && <p className="warn">I can't see your face.</p>}
+          {mode && <button className="link" onClick={cancelCalibration}>Cancel</button>}
         </div>
       )}
 
@@ -446,13 +535,22 @@ export default function App() {
         <div className="panel center">
           <p>This orientation ({profileKey.split('-')[1]}) isn't calibrated yet.</p>
           <button className="primary" onClick={beginCalibration}>Calibrate</button>
+          <button className="secondary" onClick={enterUncalibrated}>Use without calibrating</button>
         </div>
       )}
 
       {stage === 'tracking' && (
         <div className="toolbar">
+          {mode === 'uncalibrated' && (
+            <p className="badge">Uncalibrated, rough accuracy</p>
+          )}
+          {mode === 'uncalibrated' && profilesRef.current.has(profileKey) && (
+            <div className="toolbar-row">
+              <button onClick={useSavedCalibration}>Use my {profileKey.split('-')[1]} calibration</button>
+            </div>
+          )}
           <div className="toolbar-row">
-            <button onClick={beginCalibration}>Recalibrate</button>
+            <button onClick={beginCalibration}>{mode === 'uncalibrated' ? 'Calibrate now' : 'Recalibrate'}</button>
             <button onClick={beginCheck}>Check accuracy</button>
             <button onClick={() => setShowDebug(d => !d)}>{showDebug ? 'Hide info' : 'Info'}</button>
           </div>
@@ -476,7 +574,7 @@ export default function App() {
           <div>Face model: {info?.faceLandmarkerDelegate ?? '…'} · TF.js: {info?.tfBackend ?? '…'}</div>
           <div>{stats.fps} fps · {Math.round(stats.stepMs)} ms per frame</div>
           <div>Screen: {profileKey} · view {Math.round(vp.width)}×{Math.round(vp.height)}</div>
-          <div>Calibrated: {profileKeys.length ? profileKeys.join(', ') : 'none'}</div>
+          <div>Mode: {mode ?? '…'} · Calibrated: {profileKeys.length ? profileKeys.join(', ') : 'none'}</div>
           {stage === 'tracking' && <button className="link" onClick={restart}>Stop camera</button>}
         </div>
       )}

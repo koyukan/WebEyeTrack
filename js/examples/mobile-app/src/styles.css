@@ -49,6 +49,10 @@ button.primary {
   width: 100%;
   margin-top: 8px;
 }
+button.secondary {
+  width: 100%;
+  margin-top: 8px;
+}
 button.link {
   background: none;
   border: none;
@@ -108,6 +112,32 @@ button.link {
   width: 32px;
   height: 24px;
   opacity: 0.25;
+}
+
+.gaze-grid {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  pointer-events: none;
+  z-index: 5;
+}
+.gaze-grid[hidden] { display: none; }
+.gaze-grid > div {
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  transition: background-color 0.25s;
+}
+.gaze-grid > div.on { background: rgba(78, 212, 196, 0.16); }
+
+.badge {
+  display: inline-block;
+  margin: 0 0 8px 2px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  color: #ffd58a;
+  background: rgba(255, 190, 80, 0.14);
 }
 
 .gaze-dot {

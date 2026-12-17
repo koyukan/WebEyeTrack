@@ -8,6 +8,9 @@ export default class BlazeGaze implements IDisposable {
     // private model: tf.GraphModel | null = null;
     private model: tf.LayersModel | null = null;  // Use LayersModel for tf.loadLayersModel
     private _disposed: boolean = false;
+    // Copy of the pretrained (meta-learned) weights, so every calibration
+    // can start from them and the uncalibrated model can be brought back.
+    private baseWeights: tf.Tensor[] | null = null;
 
     constructor() {
         // Optionally trigger model load in constructor
@@ -28,6 +31,14 @@ export default class BlazeGaze implements IDisposable {
 
         // Freeze the ``cnn_model`` layers but keep the gaze_MLP trainable
         this.model.getLayer('cnn_encoder').trainable = false;
+
+        this.baseWeights = this.model.getWeights().map(w => w.clone());
+    }
+
+    /** Puts back the pretrained weights, undoing any adaptation. */
+    restoreBaseWeights(): void {
+        if (!this.model || !this.baseWeights) return;
+        this.model.setWeights(this.baseWeights);
     }
 
     predict(image: tf.Tensor, head_vector: tf.Tensor, face_origin_3d: tf.Tensor): tf.Tensor {
@@ -53,6 +64,11 @@ export default class BlazeGaze implements IDisposable {
     dispose(): void {
         if (this._disposed) {
             return;
+        }
+
+        if (this.baseWeights) {
+            tf.dispose(this.baseWeights);
+            this.baseWeights = null;
         }
 
         if (this.model) {

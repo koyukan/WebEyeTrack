@@ -138,6 +138,9 @@ export default class WebEyeTrack implements IDisposable {
 
     t = performance.now();
     await this.warmup();
+    // The warmup trains on random data; put the pretrained weights back so
+    // the uncalibrated model is exactly the published one.
+    this.blazeGaze.restoreBaseWeights();
     const mem = tf.memory();
     this.onProgress(`Warmup done in ${Math.round(performance.now() - t)} ms; TF.js holds ${mem.numTensors} tensors, ${(mem.numBytes / 1e6).toFixed(1)} MB`);
     this.loaded = true;
@@ -294,6 +297,10 @@ export default class WebEyeTrack implements IDisposable {
     console.log('🔄 Resetting all buffers for re-calibration');
     this.clearCalibrationBuffer();
     this.clearClickstreamPoints();
+    // Adaptation changes the model's weights. Start each calibration (and the
+    // uncalibrated mode) from the pretrained weights, not from the last fit.
+    this.blazeGaze.restoreBaseWeights();
+    this.kalmanFilter = new KalmanFilter2D();
     console.log('✅ All buffers reset - ready for fresh calibration');
   }
 
