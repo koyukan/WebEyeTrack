@@ -5,6 +5,7 @@ import {
   type GazeResult,
   type WebEyeTrackReadyInfo,
   type FaceLandmarkerDelegate,
+  isIOSDevice,
 } from 'webeyetrack';
 import {
   type CalibrationProfile,
@@ -18,7 +19,8 @@ import {
   pickSample,
   targetToPixels,
 } from './calibration';
-import { installTestCamera, onTestLog, testLog, testLogEnabled, testUa, workerUrlFor } from './testMode';
+import { installTestCamera, testMode, testUa, workerUrlFor } from './testMode';
+import { currentLogText, formatLog, log, onLog, previousLog } from './log';
 
 const testCamera = installTestCamera();
 
@@ -67,7 +69,11 @@ export default function App() {
   const [showDebug, setShowDebug] = useState(false);
   const [, setViewportTick] = useState(0);
   const [logLines, setLogLines] = useState<string[]>([]);
-  useEffect(() => (testLogEnabled ? onTestLog(setLogLines) : undefined), []);
+  const [showLog, setShowLog] = useState(testMode);
+  const [logTab, setLogTab] = useState<'now' | 'last'>('now');
+  const [copied, setCopied] = useState(false);
+  const [progress, setProgress] = useState<string | null>(null);
+  useEffect(() => onLog(setLogLines), []);
 
   const proxyRef = useRef<WebEyeTrackProxy | null>(null);
   const webcamRef = useRef<WebcamClient | null>(null);
@@ -84,7 +90,7 @@ export default function App() {
   const faceSinceRef = useRef<number | null>(null);
 
   const go = useCallback((s: Stage) => {
-    if (testLogEnabled && stageRef.current !== s) testLog(`stage: ${s}`);
+    if (stageRef.current !== s) log(`Screen: ${s}`);
     stageRef.current = s;
     setStage(s);
   }, []);
@@ -152,6 +158,7 @@ export default function App() {
 
   const start = useCallback(() => {
     setError(null);
+    setProgress(null);
     go('loading');
     try {
       const webcam = new WebcamClient('webcam');
@@ -162,10 +169,20 @@ export default function App() {
         faceLandmarker: { wasmPath: `${origin}/mediapipe`, delegate: delegateFromUrl() },
         clickCalibration: false,
         maxCalibPoints: 9,
+        // Camera first, so the preview and permission prompt show at once;
+        // then the models, one at a time, in low-memory mode on phones.
+        cameraFirst: true,
+        lowMemory: isIOSDevice() || isSmallScreen(),
       });
+      log(`Starting: ${isIOSDevice() ? 'iPhone/iPad' : 'other device'}, low-memory ${isIOSDevice() || isSmallScreen() ? 'on' : 'off'}`);
       proxy.onGazeResults = onGaze;
-      proxy.onReady = setInfo;
+      proxy.onProgress = (m) => { log(m); setProgress(m); };
+      proxy.onReady = (i) => {
+        log(`Eye tracker ready: face model ${i.faceLandmarkerDelegate}, TF.js ${i.tfBackend}`);
+        setInfo(i);
+      };
       proxy.onError = (err, where) => {
+        log(`[error ${where}] ${err.message}`);
         const msg = where === 'camera'
           ? `Camera did not start: ${err.message}. Allow camera access for this site and try again.`
           : where === 'frame'
@@ -252,12 +269,16 @@ export default function App() {
       createdAt: Date.now(),
     };
     try {
+      const t = performance.now();
+      log(`Calibrating with ${profile.samples.length} points`);
       await applyProfile(profile);
+      log(`Calibration done in ${Math.round(performance.now() - t)} ms`);
       profilesRef.current.set(profile.key, profile);
       setProfileKeys([...profilesRef.current.keys()]);
       setLastError(null);
       go('tracking');
     } catch (e) {
+      log(`[error calibration] ${e instanceof Error ? e.message : String(e)}`);
       setError(`Calibration failed: ${e instanceof Error ? e.message : String(e)}`);
       go('error');
     }
@@ -377,13 +398,18 @@ export default function App() {
           </ol>
           <button className="primary" onClick={start}>Start</button>
           <p className="small">Video stays on your device. Nothing is uploaded.</p>
+          {previousLog && (
+            <button className="link" onClick={() => { setLogTab('last'); setShowLog(true); }}>
+              Show the log from the last visit
+            </button>
+          )}
         </div>
       )}
 
       {stage === 'loading' && (
         <div className="panel bottom">
-          <p>Loading the eye tracker and starting the camera…</p>
-          {info && <p className="small">Models loaded. Waiting for the camera.</p>}
+          <p>{info ? 'Waiting for the first camera frame…' : 'Starting the camera, then loading the eye tracker…'}</p>
+          {progress && <p className="small">{progress}</p>}
         </div>
       )}
 
@@ -445,18 +471,47 @@ export default function App() {
         </div>
       )}
 
-      {(showDebug || stage === 'loading') && stage !== 'intro' && (
+      {showDebug && stage !== 'intro' && !showLog && (
         <div className="debug">
           <div>Face model: {info?.faceLandmarkerDelegate ?? '…'} · TF.js: {info?.tfBackend ?? '…'}</div>
           <div>{stats.fps} fps · {Math.round(stats.stepMs)} ms per frame</div>
           <div>Screen: {profileKey} · view {Math.round(vp.width)}×{Math.round(vp.height)}</div>
           <div>Calibrated: {profileKeys.length ? profileKeys.join(', ') : 'none'}</div>
-          {(testCamera || testUa) && <div>Test mode: {testCamera ? 'recorded camera' : ''} {testUa ? `worker UA ${testUa}` : ''}</div>}
           {stage === 'tracking' && <button className="link" onClick={restart}>Stop camera</button>}
         </div>
       )}
-      {testLogEnabled && (
-        <pre className="testlog" data-testid="testlog">{logLines.slice(-14).join('\n')}</pre>
+
+      <button className="log-toggle" onClick={() => setShowLog(v => !v)} aria-label="Show log">
+        {showLog ? 'Close log' : 'Log'}
+      </button>
+
+      {showLog && (
+        <div className="log-panel" role="dialog" aria-label="Log">
+          <div className="log-tabs">
+            <button className={logTab === 'now' ? 'on' : ''} onClick={() => setLogTab('now')}>This visit</button>
+            {previousLog && (
+              <button className={logTab === 'last' ? 'on' : ''} onClick={() => setLogTab('last')}>Last visit</button>
+            )}
+            <button
+              onClick={() => {
+                const text = logTab === 'last' && previousLog
+                  ? formatLog(previousLog.startedAt, previousLog.lines)
+                  : currentLogText();
+                navigator.clipboard?.writeText(text).then(
+                  () => { setCopied(true); setTimeout(() => setCopied(false), 1500); },
+                  () => log('Copy failed; select the text instead'),
+                );
+              }}
+            >{copied ? 'Copied' : 'Copy'}</button>
+          </div>
+          <div className="log-info">
+            Face model: {info?.faceLandmarkerDelegate ?? '…'} · TF.js: {info?.tfBackend ?? '…'} · {stats.fps} fps · {Math.round(stats.stepMs)} ms/frame
+            {(testCamera || testUa) && <> · test: {testCamera ? 'recorded camera' : ''} {testUa ? `UA ${testUa}` : ''}</>}
+          </div>
+          <pre className="log-text" data-testid="log">
+            {(logTab === 'last' && previousLog ? previousLog.lines : logLines).join('\n')}
+          </pre>
+        </div>
       )}
     </div>
   );

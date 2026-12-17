@@ -3,6 +3,8 @@ import { IDisposable } from './IDisposable';
 export default class WebcamClient implements IDisposable {
     private videoElement: HTMLVideoElement;
     private stream?: MediaStream;
+    /** When set, frames are only captured while this returns true. */
+    public frameFilter?: () => boolean;
     private frameCallback?: (frame: ImageData, timestamp: number) => Promise<void>;
     private animationFrameId: number | null = null;
     private loadedDataHandler: (() => void) | null = null;
@@ -97,11 +99,12 @@ export default class WebcamClient implements IDisposable {
                 return;
             }
 
-            // Convert the current video frame to ImageData using cached canvas
-            const imageData = this.convertVideoFrameToImageData(this.videoElement);
-
-            // Call the frame callback if provided
-            if (this.frameCallback) {
+            // Skip the copy when nobody needs this frame (e.g. models still
+            // loading, or the worker is busy): a 640x480 copy per frame is
+            // 1.2 MB of garbage that memory-tight phones can't afford.
+            if (this.frameCallback && (!this.frameFilter || this.frameFilter())) {
+                // Convert the current video frame to ImageData using cached canvas
+                const imageData = this.convertVideoFrameToImageData(this.videoElement);
                 await this.frameCallback(imageData, this.videoElement.currentTime);
             }
 

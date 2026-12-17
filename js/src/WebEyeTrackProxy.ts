@@ -35,6 +35,20 @@ export default class WebEyeTrackProxy implements IDisposable {
   public clickCalibration: boolean;
 
   constructor(webcamClient: WebcamClient, workerConfig?: WorkerConfig) {
+    const cameraFirst = workerConfig?.cameraFirst ?? false;
+
+    // Frames go to the worker only once it is ready and idle; until then the
+    // camera runs for the preview alone and no frames are copied.
+    webcamClient.frameFilter = () => this.readyInfo !== null && this.status === 'idle' && !this._disposed;
+    const startCamera = (): Promise<void> =>
+      webcamClient.startWebcam(async (frame: ImageData, timestamp: number) => {
+        if (this.readyInfo !== null && this.status === 'idle') {
+          this.worker.postMessage({ type: 'step', payload: { frame, timestamp } });
+        }
+      }).catch((error: unknown) => {
+        this.onError(error instanceof Error ? error : new Error(String(error)), 'camera');
+        throw error;
+      });
 
     // Initialize the WebEyeTrackWorker using the factory
     this.worker = createWebEyeTrackWorker(workerConfig);
@@ -52,18 +66,12 @@ export default class WebEyeTrackProxy implements IDisposable {
           this.readyInfo = mess.data.info ?? null;
           if (this.readyInfo) this.onReady(this.readyInfo);
 
-          // Start the webcam client and set up the frame callback
-          webcamClient.startWebcam(async (frame: ImageData, timestamp: number) => {
-            // Send the frame to the worker for processing
-            if (this.status === 'idle') {
-              this.worker.postMessage({
-                type: 'step',
-                payload: { frame, timestamp }
-              })
-            }
-          }).catch((error: unknown) => {
-            this.onError(error instanceof Error ? error : new Error(String(error)), 'camera');
-          });
+          // Start the webcam now, unless it was started before the models
+          if (!cameraFirst) startCamera().catch(() => {});
+          break;
+
+        case 'progress':
+          this.onProgress(String(mess.data.message));
           break;
 
         case 'error':
@@ -115,15 +123,33 @@ export default class WebEyeTrackProxy implements IDisposable {
       faceLandmarker.delegate = 'CPU';
     }
 
-    // Initialize the worker with optional modelPath
-    this.worker.postMessage({
+    const init = () => this.worker.postMessage({
       type: 'init',
       payload: {
         modelPath: workerConfig?.modelPath,
         faceLandmarker,
-        maxCalibPoints: workerConfig?.maxCalibPoints
+        maxCalibPoints: workerConfig?.maxCalibPoints,
+        lowMemory: workerConfig?.lowMemory ?? false,
+        tfBackend: workerConfig?.tfBackend,
       }
     });
+
+    if (cameraFirst) {
+      // Ask for the camera right away (still inside the user's tap), then
+      // load the models once it is running. Settle onProgress/onError first.
+      queueMicrotask(() => {
+        if (this._disposed) return;
+        this.onProgress('Starting the camera');
+        const t = performance.now();
+        startCamera().then(() => {
+          if (this._disposed) return;
+          this.onProgress(`Camera started in ${Math.round(performance.now() - t)} ms`);
+          init();
+        }, () => { /* reported through onError */ });
+      });
+    } else {
+      init();
+    }
 
     this.worker.onerror = (e: ErrorEvent) => {
       this.onError(new Error(e.message || 'Worker failed to load'), 'worker');
@@ -155,6 +181,9 @@ export default class WebEyeTrackProxy implements IDisposable {
 
   /** Called when the worker, its models or the camera fail to start. */
   onError: (error: Error, stage: string) => void = () => {};
+
+  /** Called with a short line at each start-up step. */
+  onProgress: (message: string) => void = () => {};
 
   /**
    * Perform calibration adaptation

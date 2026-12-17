@@ -204,20 +204,52 @@ button.link {
   pointer-events: auto;
 }
 
-.testlog {
+.log-toggle {
   position: absolute;
-  left: 4px;
-  right: 4px;
-  bottom: 0;
-  max-height: 34vh;
-  overflow: hidden;
+  left: 10px;
+  top: calc(env(safe-area-inset-top) + 10px);
+  z-index: 60;
+  padding: 6px 12px;
+  font-size: 0.8rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: var(--muted);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.log-panel {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: calc(env(safe-area-inset-top) + 48px);
+  bottom: calc(env(safe-area-inset-bottom) + 6px);
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  background: rgba(8, 10, 12, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 8px;
+}
+.log-tabs { display: flex; gap: 6px; }
+.log-tabs button {
+  flex: 1;
+  padding: 8px 6px;
+  font-size: 0.85rem;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--muted);
+}
+.log-tabs button.on { color: var(--text, #fff); background: rgba(255, 255, 255, 0.16); }
+.log-info { font-size: 0.72rem; color: var(--muted); margin: 8px 2px; }
+.log-text {
+  flex: 1;
+  overflow: auto;
   margin: 0;
-  padding: 4px 6px;
-  font: 10px/1.35 ui-monospace, Menlo, monospace;
+  padding: 6px;
+  font: 11px/1.4 ui-monospace, Menlo, monospace;
   color: #b8f5c8;
-  background: rgba(0, 0, 0, 0.7);
   white-space: pre-wrap;
-  word-break: break-all;
-  pointer-events: none;
-  z-index: 50;
+  word-break: break-word;
+  user-select: text;
+  -webkit-user-select: text;
 }

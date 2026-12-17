@@ -14,7 +14,27 @@ self.onmessage = async (e) => {
   switch (type) {
     case 'init':
       try {
+        const progress = (message: string) => self.postMessage({ type: 'progress', message });
+
+        // Use a single TF.js backend, chosen up front, so a second one never
+        // gets created alongside it.
+        const wanted: string = payload?.tfBackend ?? 'webgl';
+        let backendOk = false;
+        try { backendOk = await tf.setBackend(wanted); } catch { backendOk = false; }
+        if (!backendOk && wanted !== 'cpu') {
+          progress(`TF.js ${wanted} backend unavailable here; using cpu`);
+          await tf.setBackend('cpu');
+        }
+        await tf.ready();
+        if (payload?.lowMemory && tf.getBackend() === 'webgl') {
+          // Free GPU textures as soon as they are released instead of pooling them.
+          tf.env().set('WEBGL_DELETE_TEXTURE_THRESHOLD', 0);
+        }
+        progress(`TF.js backend: ${tf.getBackend()}${payload?.lowMemory ? ' (low-memory mode)' : ''}`);
+
         tracker = new WebEyeTrack(5, 60, payload?.maxCalibPoints, undefined, payload?.faceLandmarker);
+        tracker.onProgress = progress;
+        if (payload?.lowMemory) tracker.warmupIterations = 1;
         await tracker.initialize(payload?.modelPath);
         self.postMessage({
           type: 'ready',

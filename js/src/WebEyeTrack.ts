@@ -68,6 +68,10 @@ export default class WebEyeTrack implements IDisposable {
 
   // Public variables
   public loaded: boolean = false;
+  /** Called with a short line at each start-up step (for on-screen logs). */
+  public onProgress: (message: string) => void = () => {};
+  /** Warmup passes to run; by default all on GPU backends and one otherwise. */
+  public warmupIterations?: number;
   public latestMouseClick: { x: number, y: number, timestamp: number } | null = null;
   public latestGazeResult: GazeResult | null = null;
 
@@ -121,9 +125,21 @@ export default class WebEyeTrack implements IDisposable {
   }
 
   async initialize(modelPath?: string): Promise<void> {
+    // One model at a time, so peak memory stays as low as possible.
+    let t = performance.now();
+    this.onProgress('Loading the face model (MediaPipe)');
     await this.faceLandmarkerClient.initialize();
+    this.onProgress(`Face model ready on ${this.faceLandmarkerClient.activeDelegate} in ${Math.round(performance.now() - t)} ms`);
+
+    t = performance.now();
+    this.onProgress(`Loading the gaze model (TF.js ${tf.getBackend()})`);
     await this.blazeGaze.loadModel(modelPath);
+    this.onProgress(`Gaze model ready in ${Math.round(performance.now() - t)} ms`);
+
+    t = performance.now();
     await this.warmup();
+    const mem = tf.memory();
+    this.onProgress(`Warmup done in ${Math.round(performance.now() - t)} ms; TF.js holds ${mem.numTensors} tensors, ${(mem.numBytes / 1e6).toFixed(1)} MB`);
     this.loaded = true;
   }
 
@@ -141,7 +157,9 @@ export default class WebEyeTrack implements IDisposable {
     // only delays start-up, so one pass is enough.
     const backend = tf.getBackend();
     const gpuBackend = backend === 'webgl' || backend === 'webgpu';
-    const numWarmupIterations = gpuBackend ? this.maxCalibPoints + this.maxClickPoints : 1;
+    const numWarmupIterations = this.warmupIterations
+      ?? (gpuBackend ? this.maxCalibPoints + this.maxClickPoints : 1);
+    this.onProgress(`Warming up the gaze model (${numWarmupIterations} pass${numWarmupIterations === 1 ? '' : 'es'})`);
     if (!gpuBackend) console.log(`TF.js backend is ${backend}; running a single warmup pass`);
 
     for (let iteration = 1; iteration <= numWarmupIterations; iteration++) {

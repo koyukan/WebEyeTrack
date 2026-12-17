@@ -14,6 +14,18 @@ export interface WorkerConfig {
   clickCalibration?: boolean;
   /** Most calibration points kept at once (default 4). Use 9 for a 9-dot screen. */
   maxCalibPoints?: number;
+  /**
+   * Start the camera before loading any model, so the preview and the
+   * permission prompt appear at once and the models load afterwards.
+   */
+  cameraFirst?: boolean;
+  /**
+   * Use less memory, for phones: free GPU textures as soon as they are
+   * released and run a single warmup pass.
+   */
+  lowMemory?: boolean;
+  /** TF.js backend to use in the worker (default 'webgl', falling back to 'cpu'). */
+  tfBackend?: 'webgl' | 'cpu';
 }
 
 export function createWebEyeTrackWorker(config?: WorkerConfig): Worker {
