@@ -135,8 +135,14 @@ export default class WebEyeTrack implements IDisposable {
     console.log('🔥 Starting TensorFlow.js warmup...');
     const warmupStart = performance.now();
 
-    // Warmup iterations match total buffer capacity to exercise all code paths
-    const numWarmupIterations = this.maxCalibPoints + this.maxClickPoints;
+    // Warmup iterations match total buffer capacity to exercise all code paths.
+    // Only GPU backends compile shaders per input shape; on the CPU or WASM
+    // backends (e.g. a phone or browser without WebGL in workers) a full warmup
+    // only delays start-up, so one pass is enough.
+    const backend = tf.getBackend();
+    const gpuBackend = backend === 'webgl' || backend === 'webgpu';
+    const numWarmupIterations = gpuBackend ? this.maxCalibPoints + this.maxClickPoints : 1;
+    if (!gpuBackend) console.log(`TF.js backend is ${backend}; running a single warmup pass`);
 
     for (let iteration = 1; iteration <= numWarmupIterations; iteration++) {
       await tf.nextFrame(); // Yield to prevent blocking

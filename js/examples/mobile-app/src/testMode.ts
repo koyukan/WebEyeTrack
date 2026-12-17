@@ -78,7 +78,7 @@ if (testLogEnabled) {
       testLog(`worker created: ${String(url).replace(location.origin, '')}`);
       this.addEventListener('message', (e: MessageEvent) => {
         const d = e.data;
-        if (d?.type === 'testlog') testLog(`[worker ${d.level}] ${d.text}`);
+        if (d?.type === 'testlog') { testLog(`[worker ${d.level}] ${d.text}`); e.stopImmediatePropagation(); }
         else if (d?.type && d.type !== 'stepResult' && d.type !== 'statusUpdate') testLog(`worker -> ${d.type}`);
       });
       this.addEventListener('error', (e: ErrorEvent) => testLog(`[worker load error] ${e.message}`));
