@@ -25,6 +25,26 @@ export const MEDIAPIPE_VERSION = '0.10.35';
 export const DEFAULT_WASM_PATH = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}/wasm`;
 export const DEFAULT_MODEL_ASSET_PATH = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 
+/**
+ * Give MediaPipe its canvas ourselves. Left to itself, MediaPipe decides
+ * whether OffscreenCanvas works by reading the user agent, and only trusts
+ * Safari 17+ by its "Version/" token. Other iOS browsers (Chrome, Firefox,
+ * Edge) are WebKit too but don't carry that token, so MediaPipe falls back to
+ * document.createElement, which throws inside a Web Worker.
+ */
+function createCanvas(): OffscreenCanvas | undefined {
+  if (typeof OffscreenCanvas !== 'undefined') {
+    return new OffscreenCanvas(1, 1);
+  }
+  if (typeof document === 'undefined') {
+    throw new Error(
+      'This browser cannot run the face tracker in a background thread (no OffscreenCanvas). ' +
+      'On iPhone and iPad, update to iOS 17 or later.'
+    );
+  }
+  return undefined; // main thread: MediaPipe makes its own canvas
+}
+
 // References
 // https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker/web_js#video
 export default class FaceLandmarkerClient implements IDisposable {
@@ -50,6 +70,7 @@ export default class FaceLandmarkerClient implements IDisposable {
     for (const delegate of order) {
       try {
         this.faceLandmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
+          canvas: createCanvas(),
           baseOptions: {
             modelAssetPath: this.options.modelAssetPath ?? DEFAULT_MODEL_ASSET_PATH,
             delegate,
