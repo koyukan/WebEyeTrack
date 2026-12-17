@@ -168,7 +168,9 @@ export default function App() {
       proxy.onError = (err, where) => {
         const msg = where === 'camera'
           ? `Camera did not start: ${err.message}. Allow camera access for this site and try again.`
-          : `Eye tracker did not start (${where}): ${err.message}`;
+          : where === 'frame'
+            ? `Eye tracker stopped while reading the camera: ${err.message}`
+            : `Eye tracker did not start (${where}): ${err.message}`;
         setError(msg);
         go('error');
       };

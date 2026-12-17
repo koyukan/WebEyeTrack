@@ -6,6 +6,7 @@ let tracker: WebEyeTrack;
 const ctx: Worker = self as any;
 let status: 'idle' | 'inference' | 'calib' = 'idle';
 let lastTimestamp: number | null = null;
+let frameErrorReported = false;
 
 self.onmessage = async (e) => {
   const { type, payload } = e.data;
@@ -35,9 +36,19 @@ self.onmessage = async (e) => {
         status = 'inference';
         self.postMessage({ type: 'statusUpdate', status: status});
 
-        const result = await tracker.step(payload.frame as ImageData, payload.timestamp);
-        lastTimestamp = payload.timestamp;
-        self.postMessage({ type: 'stepResult', result });
+        try {
+          const result = await tracker.step(payload.frame as ImageData, payload.timestamp);
+          lastTimestamp = payload.timestamp;
+          self.postMessage({ type: 'stepResult', result });
+        } catch (error) {
+          // Report the first failure; without this the worker stayed busy forever
+          // and the page waited silently.
+          if (!frameErrorReported) {
+            frameErrorReported = true;
+            const message = error instanceof Error ? error.message : String(error);
+            self.postMessage({ type: 'error', stage: 'frame', error: message });
+          }
+        }
 
         status = 'idle';
         self.postMessage({ type: 'statusUpdate', status: status});

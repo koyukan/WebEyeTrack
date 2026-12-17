@@ -34,6 +34,12 @@ export const DEFAULT_MODEL_ASSET_PATH = 'https://storage.googleapis.com/mediapip
  */
 function createCanvas(): OffscreenCanvas | undefined {
   if (typeof OffscreenCanvas !== 'undefined') {
+    // MediaPipe needs WebGL for image input even with the CPU delegate.
+    // Probe on a throwaway canvas so the real one is left unbound.
+    const probe = new OffscreenCanvas(1, 1);
+    if (!probe.getContext('webgl2') && !probe.getContext('webgl')) {
+      throw new Error('This browser cannot run the face tracker: WebGL is not available in background threads.');
+    }
     return new OffscreenCanvas(1, 1);
   }
   if (typeof document === 'undefined') {
