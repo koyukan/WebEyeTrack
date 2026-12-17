@@ -35,6 +35,8 @@ Install the npm package running the following command:
 npm install @koyukan/webeyetrack
 ```
 
+The package has no runtime dependencies. The model runs in `webeyetrack.worker.js`, which bundles TensorFlow.js, so the package exports only the main-thread API: `WebcamClient`, `WebEyeTrackProxy` and their types.
+
 # Usage
 
 We highly recommend that any developer interested in interested in using WebEyeTrack to take a look into our [minimal code example using React](./examples/minimal-example/). This should help understand how to incorporate WebEyeTrack into your codebase.
@@ -125,14 +127,19 @@ useEffect(() => {
 
 ### 3. Error Handling with Error Boundaries
 
-Wrap your application with `MemoryCleanupErrorBoundary` to ensure cleanup on errors:
+Wrap your application in an error boundary that disposes the tracker when rendering fails. The package doesn't export one; copy [`MemoryCleanupErrorBoundary`](./examples/minimal-example/src/MemoryCleanupErrorBoundary.tsx) from the minimal example:
 
 ```typescript
-import { MemoryCleanupErrorBoundary } from '@koyukan/webeyetrack';
+import MemoryCleanupErrorBoundary from './MemoryCleanupErrorBoundary';
 
 function App() {
   return (
-    <MemoryCleanupErrorBoundary onCleanup={() => console.log('Cleaned up')}>
+    <MemoryCleanupErrorBoundary
+      onCleanup={() => {
+        eyeTrackProxy?.dispose();
+        webcamClient?.dispose();
+      }}
+    >
       <YourApp />
     </MemoryCleanupErrorBoundary>
   );
@@ -141,20 +148,7 @@ function App() {
 
 ### 4. Memory Monitoring
 
-Use the `MemoryMonitor` utility to track TensorFlow.js memory usage:
-
-```typescript
-import { MemoryMonitor } from '@koyukan/webeyetrack';
-
-const monitor = new MemoryMonitor();
-monitor.captureBaseline();
-
-// ... perform calibration ...
-
-const report = monitor.checkForLeaks();
-console.log(`Tensor leak: ${report.tensorLeak} tensors`);
-console.log(`Byte leak: ${report.byteLeak} bytes`);
-```
+TensorFlow.js runs only inside the worker. `webEyeTrackProxy.dispose()` terminates the worker, which releases all of its tensors and GPU memory.
 
 ## Best Practices
 
@@ -249,11 +243,12 @@ const eyeTrackProxy = new WebEyeTrackProxy(webcamClient, {
 
 ## Webpack / Create React App
 
-Webpack-based projects (including Create React App) automatically bundle the worker. No configuration needed:
+Webpack doesn't bundle the worker either. Copy `node_modules/@koyukan/webeyetrack/dist/webeyetrack.worker.js` into your `public/` folder, for example from a `postinstall` script as the [demo app](./examples/demo-app/scripts/copy-worker.js) does, then pass its URL:
 
 ```typescript
-const eyeTrackProxy = new WebEyeTrackProxy(webcamClient);
-// Worker is bundled inline automatically
+const eyeTrackProxy = new WebEyeTrackProxy(webcamClient, {
+  workerUrl: process.env.PUBLIC_URL + '/webeyetrack.worker.js'
+});
 ```
 
 ## CDN Deployment

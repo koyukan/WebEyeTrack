@@ -1,4 +1,30 @@
-import { FaceLandmarkerResult, NormalizedLandmark, Matrix, Classifications} from "@mediapipe/tasks-vision";
+// Same shapes as the @mediapipe/tasks-vision result types. Declared here so
+// the published typings don't depend on MediaPipe.
+export interface NormalizedLandmark {
+  x: number;
+  y: number;
+  z: number;
+  visibility: number;
+}
+
+export interface Matrix {
+  rows: number;
+  columns: number;
+  data: number[];
+}
+
+export interface Category {
+  score: number;
+  index: number;
+  categoryName: string;
+  displayName: string;
+}
+
+export interface Classifications {
+  categories: Category[];
+  headIndex: number;
+  headName: string;
+}
 
 // export type Point = [number, number];
 export type Point = number[];
@@ -33,4 +59,25 @@ export interface GazeResult {
   // Meta data
   durations: Record<string, number>; // seconds
   timestamp: number; // milliseconds
+}
+
+/**
+ * Report containing memory usage statistics and leak detection information.
+ * Kept for compatibility: the MemoryMonitor that produced it was removed in 2.0.0.
+ */
+export interface MemoryReport {
+  /** Number of tensors leaked since baseline */
+  tensorLeak: number;
+  /** Bytes leaked since baseline */
+  byteLeak: number;
+  /** Whether memory tracking is reliable (false if TensorFlow.js couldn't track all allocations) */
+  unreliable: boolean;
+  /** Current total tensor count */
+  currentTensors: number;
+  /** Current total bytes allocated */
+  currentBytes: number;
+  /** Baseline tensor count (if captured) */
+  baselineTensors: number | null;
+  /** Baseline bytes (if captured) */
+  baselineBytes: number | null;
 }
