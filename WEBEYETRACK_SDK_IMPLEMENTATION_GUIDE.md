@@ -1,8 +1,10 @@
 # WebEyeTrack SDK - Complete Implementation Guide
 
 **Based on**: `js/examples/demo-app/` implementation
-**Version**: WebEyeTrack 0.0.2
-**Last Updated**: 2025-10-22
+**Version**: @koyukan/webeyetrack 2.0.0
+**Last Updated**: 2026-12-17
+
+> Since 2.0.0 the package exports only the main-thread API: `WebcamClient`, `WebEyeTrackProxy` and the types. `WebEyeTrack`, `BlazeGaze` and `FaceLandmarkerClient` run inside `webeyetrack.worker.js`, which creates `WebEyeTrack` with its default settings. Sections that describe those classes document the worker's internals.
 
 ---
 
@@ -429,19 +431,12 @@ T=70s:  Adaptation triggered → TTL check
 
 ### Disabling Clickstream
 
-If you want manual calibration only (no automatic click adaptation):
+Clickstream adaptation can't be switched off from the package. `WebEyeTrackProxy` forwards every window click to the worker, and the worker creates `WebEyeTrack` with the default buffer sizes (`maxClickPoints: 5`, `clickTTL: 60`).
+
+To drop the click points collected so far, for example right after a manual calibration, clear the clickstream buffer:
 
 ```typescript
-// Option 1: Remove click handler after initialization
-window.removeEventListener('click', tracker.clickHandler);
-
-// Option 2: Set maxClickPoints to 0
-const tracker = new WebEyeTrack(0, 60, 4, 0);
-
-// Option 3: Clear clickstream periodically
-setInterval(() => {
-  tracker.clearClickstreamPoints();
-}, 10000);  // Clear every 10 seconds
+tracker.clearClickstreamPoints();
 ```
 
 ---
@@ -455,7 +450,8 @@ setInterval(() => {
 constructor(
   webcamClient: WebcamClient,
   workerConfig?: {
-    workerUrl?: string;
+    workerUrl?: string;   // Where to load webeyetrack.worker.js from
+    modelPath?: string;   // BlazeGaze model URL (default: `${origin}/web/model.json`)
   }
 )
 ```
@@ -590,6 +586,8 @@ tracker.clearClickstreamPoints();
 
 ### WebEyeTrack
 
+Internal since 2.0.0: the package doesn't export it, and the worker creates it with `new WebEyeTrack()`. The constructor shows the defaults the worker runs with.
+
 **Constructor** (`WebEyeTrack.ts:98-114`):
 ```typescript
 constructor(
@@ -600,22 +598,7 @@ constructor(
 )
 ```
 
-**Example**:
-```typescript
-// Default configuration
-const tracker = new WebEyeTrack();
-// maxCalibPoints: 4
-// maxClickPoints: 5
-// clickTTL: 60 seconds
-
-// Custom configuration
-const tracker = new WebEyeTrack(
-  5,   // deprecated maxPoints (use maxClickPoints instead)
-  120, // clickTTL: 2 minutes
-  9,   // maxCalibPoints: 9-point calibration
-  10   // maxClickPoints: 10 recent clicks
-);
-```
+**Defaults used by the worker**: `maxCalibPoints: 4`, `maxClickPoints: 5`, `clickTTL: 60` seconds.
 
 ### Callback: `onGazeResults`
 
@@ -1006,5 +989,5 @@ function filterSamples(samples: GazeResult[]): GazeResult | null {
 ---
 
 **Document Version**: 1.0
-**Last Updated**: 2025-10-22
+**Last Updated**: 2026-12-17
 **Maintainer**: Based on demo-app implementation analysis

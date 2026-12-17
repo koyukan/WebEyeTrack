@@ -1,5 +1,4 @@
 import React, { Component, ReactNode, ErrorInfo } from 'react';
-import * as tf from '@tensorflow/tfjs';
 
 interface Props {
   children: ReactNode;
@@ -13,7 +12,8 @@ interface State {
 
 /**
  * React error boundary that ensures proper resource cleanup on errors.
- * Disposes all TensorFlow.js resources and calls custom cleanup handler.
+ * Calls the onCleanup handler, which should dispose the WebEyeTrackProxy
+ * (terminating its worker, where TensorFlow.js runs) and the WebcamClient.
  */
 export default class MemoryCleanupErrorBoundary extends Component<Props, State> {
   constructor(props: Props) {
@@ -38,10 +38,6 @@ export default class MemoryCleanupErrorBoundary extends Component<Props, State> 
       if (this.props.onCleanup) {
         this.props.onCleanup();
       }
-
-      // Force TensorFlow.js cleanup
-      // Dispose all variables and reset engine state
-      tf.disposeVariables();
 
       console.log('Resources cleaned up after error');
     } catch (cleanupError) {
